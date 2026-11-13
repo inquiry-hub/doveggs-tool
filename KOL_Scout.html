@@ -162,7 +162,7 @@ td.name-cell a:hover{color:var(--gold2)}
 <body>
 <header>
   <h1>KOL Scout</h1>
-  <span>DovEggs · v3.6 · Influencer Research Tool</span>
+  <span>DovEggs · v3.8 · Influencer Research Tool</span>
 </header>
 <div class="container">
 
@@ -455,7 +455,8 @@ td.name-cell a:hover{color:var(--gold2)}
   <strong>两种模式：</strong><strong>深挖</strong>=对同一个词自动翻页（最多设 10 页 / 约 500 条上限），边翻边跳过已搜过·已入库·已在建联表的，只挖新频道，适合「找到金矿词一次挖干净」；填「目标新频道数」凑够即停。<strong>增量</strong>=只搜最近 N 天新发布的视频，同一批词可天天搜、天天出新，不卡在旧结果上<br>
   <strong>筛选条件：</strong>先按粉丝量/国家粗筛（快速），再拉取均播放/互动率细筛，节省 API 配额<br>
   <strong>跨搜索去重：</strong>搜过的频道会被记住，结果里标注 <span class="new-tag">🆕 全新</span> / <span class="seen-tag">👀 X月X日『词』搜过</span> / <span class="indb-tag">✅ 已在库</span> / <span class="sheet-tag">📇 已在建联表</span>；勾选「只看全新频道」可一键隐藏搜过、已在库和已在建联表的<br>
-  <strong>建联表去重（需配置）：</strong>在【达人搜集】Tab 底部填好 Google Sheet 的 Web App URL 后，搜索会自动比对长期建联表「达人收集池」，加入时自动写回，换电脑/清缓存也不重复
+  <strong>建联表去重（需配置）：</strong>在【达人搜集】Tab 底部填好 Google Sheet 的 Web App URL 后，搜索会自动比对长期建联表「达人收集池」，加入时自动写回，换电脑/清缓存也不重复<br>
+  <strong>v3.7 自动过滤（不额外耗配额）：</strong>① <code>xxx - Topic</code>／VEVO／YouTube 官方频道、无公开视频的空壳频道；② 国家未填的频道，结合简介与近 10 条视频的标题/标签/语言判断，出现印度等非目标地区信号即剔除；③ 按「品类相关词／排除词」和视频分类（音乐、游戏、影视、体育、新闻）剔除不对口频道；④ 邮箱与建联表、达人库或本批其他结果重复的直接剔除（同批只留排名最高的一个）。⑤ 频道名带「机构/品牌名称词」（Studio、TV、Diamonds、Jewelers 等，可编辑）的工作室/媒体/商家直接剔除。剔除数量会显示在状态栏。「线索」列仅为文字规则推断：<span style="color:var(--amber)">♂ 疑似男、🏢 疑似商家（简介里有多处店铺/接单用语）默认不勾选</span>，不会被删除
   <div class="quota-info" style="margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--bd)">
     配额参考：<strong>每翻一页 = 100 单位</strong>（search，与返回条数无关）+ 新频道数 ×约3（详情/视频）· 翻页越深、词越多消耗越大。开跑前若预估超 2000 单位会先弹确认；跑中配额满会自动停并保留已有结果。每日额度 10,000
   </div>
@@ -471,12 +472,37 @@ td.name-cell a:hover{color:var(--gold2)}
     <div class="field">
       <label>允许国家（逗号分隔，留空=不限）</label>
       <input id="bsCountry" value="US,CA,GB,IE,DE,FR,NL,BE,LU,AT,CH,IT,ES,PT,SE,NO,DK,FI,PL,CZ" placeholder="US,CA,GB,IE,DE,FR…">
-      <p style="font-size:.66rem;color:var(--tx3);margin-top:.3rem;line-height:1.5">国家字段有值且不在列表内 → 排除（如 IN）；国家留空 → 保留并标注「未知」，再按英语、地名、货币符号打分</p>
+      <p style="font-size:.66rem;color:var(--tx3);margin-top:.3rem;line-height:1.5">国家字段有值且不在列表内 → 排除（如 IN）；国家留空 → 看简介和近 10 条视频：出现印度等非目标地区的文字/地名/货币/语言 → 排除，其余按下方「未知地区处理」决定去留</p>
     </div>
   </div>
   <div class="g2" style="margin-bottom:.8rem">
     <div class="field"><label>搜索地区 regionCode（默认 US，留空不限）</label><input id="bsRegion" value="US" placeholder="US"></div>
     <div class="field"><label>搜索语言 relevanceLanguage（默认 en，留空不限）</label><input id="bsLang" value="en" placeholder="en"></div>
+  </div>
+  <div class="g2" style="margin-bottom:.8rem">
+    <div class="field">
+      <label>未知地区处理（频道没填国家时）</label>
+      <select id="bsUnknownMode" onchange="saveBsPrefs()">
+        <option value="likely">仅保留有欧美信号的（推荐）</option>
+        <option value="all">全部保留（只剔除明确的非目标地区）</option>
+        <option value="none">全部排除（只要没填国家就不要）</option>
+      </select>
+    </div>
+    <div class="field"><label>最低相关视频数（近 10 条里至少几条命中品类相关词，0=不筛）</label><input type="number" id="bsMinRel" min="0" max="10" placeholder="2" onchange="saveBsPrefs()"></div>
+  </div>
+  <div class="g2" style="margin-bottom:.8rem">
+    <div class="field">
+      <label>品类相关词（逗号或换行分隔，匹配视频标题+标签；留空=不按品类筛）</label>
+      <textarea id="bsRelWords" style="min-height:72px;font-size:.74rem" onchange="saveBsPrefs()"></textarea>
+    </div>
+    <div class="field">
+      <label>排除词（频道名/简介命中，或近期 ≥3 条视频命中 → 剔除）· <a href="javascript:void(0)" onclick="resetBsWords()" style="color:var(--tx3)">恢复默认词表</a></label>
+      <textarea id="bsExWords" style="min-height:72px;font-size:.74rem" onchange="saveBsPrefs()"></textarea>
+    </div>
+  </div>
+  <div class="field" style="margin-bottom:.8rem">
+    <label>机构/品牌名称词（只匹配频道名，命中即剔除：工作室、媒体、珠宝商等；留空=不筛）</label>
+    <textarea id="bsOrgWords" style="min-height:54px;font-size:.74rem" onchange="saveBsPrefs()"></textarea>
   </div>
   <div class="g4" style="margin-bottom:.8rem">
     <div class="field">
@@ -598,6 +624,11 @@ function saveSheetCfg(){
 // 本轮内存去重集合：能提取到 UCxxxx 的进 channelId 集合，否则退化到标准化 URL 集合
 let sheetChannelIds = new Set();
 let sheetUrls       = new Set();
+// 邮箱去重集合：同一经纪/同一人多频道共用邮箱时，频道 ID 比不出来，只能靠邮箱
+let sheetEmails       = new Set();
+let sheetEmailsLoaded = false;      // false = 脚本未更新或口令不符，邮箱只做本地去重
+function normEmail(e){ return String(e||'').trim().toLowerCase(); }
+function emailInDb(e){ return !!e && creators.some(c=>normEmail(c.email)===e); }
 function normChanId(url){ const m=(url||'').match(/\/channel\/(UC[\w-]{20,})/); return m?m[1]:''; }
 function normUrl(url){ return (url||'').trim().toLowerCase().replace(/\/+$/,''); }
 function inSheetPool(cid, url){
@@ -616,13 +647,34 @@ async function loadSheetPool(){
     const cid = normChanId(u); if(cid) sheetChannelIds.add(cid);
     const nu = normUrl(u);     if(nu) sheetUrls.add(nu);
   });
+  // 邮箱列走带口令的 POST（GET 免登录可访问，不在里面暴露邮箱）。旧版脚本不认识 action:'emails'，
+  // 会按「追加 0 行」返回且不带 emails 字段，这里据此静默降级
+  sheetEmails = new Set(); sheetEmailsLoaded = false;
+  if(SHEET_TOKEN){
+    try{
+      const er = await fetch(SHEET_URL, {
+        method:'POST',
+        headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body: JSON.stringify({ token: SHEET_TOKEN, action:'emails' })
+      });
+      const ed = await er.json();
+      if(ed && ed.ok && Array.isArray(ed.emails)){
+        ed.emails.forEach(e=>{ const n=normEmail(e); if(n) sheetEmails.add(n); });
+        sheetEmailsLoaded = true;
+      }
+    }catch(e){}
+  }
   return true;
 }
 async function testSheet(){
   const set=(t,c)=>{ const e=document.getElementById('sheetCfgStatus'); if(e){ e.textContent=t; e.style.color=c; } };
   if(!SHEET_URL){ set('请先填 Web App URL','var(--red)'); return; }
   set('测试中...','var(--tx3)');
-  try{ await loadSheetPool(); set(`✓ 连接成功，建联表已有 ${sheetUrls.size} 条记录`,'var(--green)'); }
+  try{
+    await loadSheetPool();
+    if(sheetEmailsLoaded) set(`✓ 连接成功，建联表已有 ${sheetUrls.size} 条记录 · 邮箱 ${sheetEmails.size} 个（邮箱去重已启用）`,'var(--green)');
+    else set(`✓ 连接成功，建联表已有 ${sheetUrls.size} 条记录 · ⚠ 未取到邮箱列（Apps Script 未更新或口令不符），邮箱暂只和本地达人库去重`,'var(--amber)');
+  }
   catch(e){ set('连接失败：'+e.message,'var(--red)'); }
 }
 // 搜索结果 → 建联表 23 列的字段映射（其余列留空，由脚本补齐）
@@ -650,7 +702,7 @@ async function writeBack(rows){
   try{
     const res = await postToSheet(rows.map(toSheetRow));
     if(res && res.ok){
-      rows.forEach(r=>{ const cid=r.cid; if(cid) sheetChannelIds.add(cid); const u=normUrl(r.chanUrl); if(u) sheetUrls.add(u); });
+      rows.forEach(r=>{ const cid=r.cid; if(cid) sheetChannelIds.add(cid); const u=normUrl(r.chanUrl); if(u) sheetUrls.add(u); const em=normEmail(r.email); if(em) sheetEmails.add(em); });
       showToast('已写回建联表 '+(res.added||rows.length)+' 条');
     } else { showToast('写回建联表失败：'+((res&&res.error)||'未知错误')); }
   }catch(e){ showToast('写回建联表失败：'+e.message); }
@@ -1212,6 +1264,94 @@ function onBsModeChange(){
   if(w) w.style.display = inc ? '' : 'none';
 }
 
+// ── 内容侧筛选：垃圾账号 / 品类相关词 / 排除词 / 性别线索 ──
+// YouTube 自动生成的音乐 Topic 频道、VEVO、官方聚合频道：不是可建联的达人
+const JUNK_NAME_RE = /\s-\sTopic$|VEVO$|^YouTube(?:\s(?:Movies(?:\s&\sTV)?|Music|Gaming|Sports|News|Kids|TV|Viewers|Creators|Shorts|Spotlight))?$/i;
+function isJunkChannel(name){ return JUNK_NAME_RE.test((name||'').trim()); }
+// 视频分类：1 影视动画 / 10 音乐 / 17 体育 / 20 游戏 / 25 新闻 / 30 电影 / 43 节目 / 44 预告片
+const BLOCKED_CATS = new Set(['1','10','17','20','25','30','43','44']);
+
+const BS_DEFAULT_REL = 'jewelry, jewellery, ring, earring, necklace, bracelet, engagement, wedding, bridal, bride, proposal, diamond, moissanite, accessories, haul, try on, outfit, ootd, fashion, style, styling, grwm, get ready with me, lookbook, wardrobe, closet, makeup, beauty, skincare, gift guide';
+const BS_DEFAULT_EX  = "men's, mens, menswear, for men, for guys, beard, barber, gameplay, gaming, fortnite, minecraft, roblox, lyrics, official audio, official music video, full album, karaoke, full movie, trailer, crypto, forex";
+// 机构/品牌名称词：只匹配频道名。品类相关度拦不住这类账号——婚礼影片工作室、珠宝商的标题天然全是 wedding/ring
+const BS_DEFAULT_ORG = 'studio, tv, film, production, pictures, media, entertainment, network, official, magazine, news, records, diamonds, jeweler, jeweller, fine jewelry, jewelry co, gems, photography, videography, weddings, boutique, shop, store, company, agency, academy, inc, llc, ltd';
+// 简介里的店铺/接单用语：命中 ≥2 种才标「疑似商家」，只提示不删除（简介判断比名称更容易误伤）
+const BIZ_RE = /\b(?:our (?:store|shop|showroom|studio|team|company|collection|products|customers|clients|boutique)|shop (?:now|online|our)|visit (?:our|us)|book (?:an? )?(?:appointment|consultation)|custom (?:orders?|designs?|jewelry|rings?|made)|production company|family[- ]owned|free shipping|worldwide shipping|we (?:offer|specialize|sell|provide|ship|are a)|established in|since (?:19|20)\d\d|jewelry (?:store|brand|company|designer)|jewell?ers?|wholesale|showroom)\b/gi;
+function bizHint(desc){
+  const hits = new Set((normTxt(desc).match(BIZ_RE)||[]).map(s=>s.toLowerCase().replace(/\s+/g,' ')));
+  return hits.size >= 2;
+}
+function isOrgName(name, re){ return !!re && re.test(normTxt(name)); }
+
+function normTxt(s){ return (s||'').replace(/[’‘`]/g,"'"); }
+// 词表 → 正则：整词匹配（men 不会命中 women），允许复数 s/es，短语内空格宽松
+function wordsToRe(raw){
+  const ws = [...new Set(normTxt(raw).toLowerCase().split(/[,，\n]+/).map(s=>s.trim()).filter(Boolean))];
+  if(!ws.length) return null;
+  const esc = ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+'));
+  return new RegExp('(?<![a-z0-9])(?:'+esc.join('|')+')(?:e?s)?(?![a-z0-9])','i');
+}
+function saveBsPrefs(){
+  localStorage.setItem('de_bs_prefs', JSON.stringify({
+    rel: document.getElementById('bsRelWords').value,
+    ex:  document.getElementById('bsExWords').value,
+    org: document.getElementById('bsOrgWords').value,
+    minRel:  document.getElementById('bsMinRel').value,
+    unknown: document.getElementById('bsUnknownMode').value
+  }));
+}
+function resetBsWords(){
+  document.getElementById('bsRelWords').value = BS_DEFAULT_REL;
+  document.getElementById('bsExWords').value  = BS_DEFAULT_EX;
+  document.getElementById('bsOrgWords').value = BS_DEFAULT_ORG;
+  saveBsPrefs();
+  showToast('已恢复默认词表');
+}
+{
+  let p = {};
+  try{ p = JSON.parse(localStorage.getItem('de_bs_prefs')||'{}') || {}; }catch(e){}
+  document.getElementById('bsRelWords').value = (p.rel != null) ? p.rel : BS_DEFAULT_REL;
+  document.getElementById('bsExWords').value  = (p.ex  != null) ? p.ex  : BS_DEFAULT_EX;
+  document.getElementById('bsOrgWords').value = (p.org != null) ? p.org : BS_DEFAULT_ORG;
+  document.getElementById('bsMinRel').value   = (p.minRel != null) ? p.minRel : '2';
+  if(p.unknown) document.getElementById('bsUnknownMode').value = p.unknown;
+}
+// 批量搜索与种子扩展共用
+function readContentFilters(){
+  return {
+    unknownMode: document.getElementById('bsUnknownMode').value || 'likely',
+    relRe:  wordsToRe(document.getElementById('bsRelWords').value),
+    exRe:   wordsToRe(document.getElementById('bsExWords').value),
+    orgRe:  wordsToRe(document.getElementById('bsOrgWords').value),
+    minRel: Math.max(0, +document.getElementById('bsMinRel').value || 0)
+  };
+}
+// 性别线索：API 没有性别字段，只能从自述用词推断，仅作提示。
+// 「my husband」算女性信号、「my wife」算男性信号，所以裸词 wife/husband 前面带 my 时不计入本方
+const GENDER_F_RE = /\bshe\s*\/\s*her\b|(?<!\bmy )\b(?:mom|mommy|mama|mum|mummy|wife|wifey)\b|\b(?:girl|girly|gal|woman|lady|bride|sahm)\b|\bmy (?:husband|hubby|boyfriend)\b/gi;
+const GENDER_M_RE = /\bhe\s*\/\s*him\b|(?<!\bmy )\b(?:dad|daddy|husband)\b|\b(?:guy|dude|gentleman|menswear|beard|barber)\b|\bmy (?:wife|girlfriend)\b/gi;
+function genderHint(text){
+  const t = normTxt(text);
+  const fN = (t.match(GENDER_F_RE)||[]).length, mN = (t.match(GENDER_M_RE)||[]).length;
+  return fN > mN ? 'F' : mN > fN ? 'M' : '';
+}
+function dropSummary(d, preJunk, preOrg){
+  const parts = [];
+  const junk = ((d&&d.junk)||0) + (preJunk||0);
+  const org  = ((d&&d.org)||0)  + (preOrg||0);
+  if(junk) parts.push(`Topic/VEVO/官方 ${junk}`);
+  if(org)  parts.push(`机构/品牌 ${org}`);
+  if(d){
+    if(d.noVideo)   parts.push(`无公开视频 ${d.noVideo}`);
+    if(d.geo)       parts.push(`地区 ${d.geo}`);
+    if(d.category)  parts.push(`非目标分类 ${d.category}`);
+    if(d.exclude)   parts.push(`排除词 ${d.exclude}`);
+    if(d.relevance) parts.push(`品类不相关 ${d.relevance}`);
+    if(d.email)     parts.push(`邮箱重复 ${d.email}`);
+  }
+  return parts.length ? ' · 已剔除：' + parts.join('、') : '';
+}
+
 async function batchSearch(){
   const rawKw = document.getElementById('bsKeyword').value.trim();
   if(!rawKw){ setStatus('bsStatus','请输入搜索关键词','error'); return; }
@@ -1226,6 +1366,7 @@ async function batchSearch(){
   const filterMinViews = +document.getElementById('bsMinViews').value || 0;
   const filterMaxViews = +document.getElementById('bsMaxViews').value || Infinity;
   const filterMinER    = +document.getElementById('bsMinER').value    || 0;
+  const contentF       = readContentFilters();
 
   const btn = document.getElementById('bsBtn');
   btn.disabled = true;
@@ -1267,6 +1408,8 @@ async function batchSearch(){
     const channelKeyword = {};        // cid -> 首次搜到它的关键词（仅全新频道）
     const newCids  = [];              // 收集到的全新频道 cid
     const newCidSet = new Set();
+    const junkCids  = new Set();      // 搜索阶段按频道名直接跳过的 Topic/VEVO/官方频道（不拉详情，省配额）
+    const orgCids   = new Set();      // 同上：频道名命中机构/品牌名称词
 
     outer:
     for(let k=0; k<keywords.length; k++){
@@ -1299,6 +1442,8 @@ async function batchSearch(){
         (sd.items||[]).forEach(i=>{
           const cid = i.snippet?.channelId;
           if(!cid || newCidSet.has(cid)) return;
+          if(isJunkChannel(i.snippet?.channelTitle)){ junkCids.add(cid); return; }
+          if(isOrgName(i.snippet?.channelTitle, contentF.orgRe)){ orgCids.add(cid); return; }
           // 边翻边去重：已在 seen / 本地库 / 建联表 的一律跳过（不再拉详情，省配额）
           if(seen[cid] || isInDb('', cid) || inSheetPool(cid, '')) return;
           newCidSet.add(cid); newCids.push(cid); channelKeyword[cid] = kw;
@@ -1323,10 +1468,12 @@ async function batchSearch(){
 
     // Step 2-3: 频道详情 + 粉丝/地域粗筛 + 视频数据（与种子扩展共用 enrichChannels）
     const enr = await enrichChannels(channelIds, {
-      minSub:filterMinSub, maxSub:filterMaxSub, minViews:filterMinViews, maxViews:filterMaxViews, minER:filterMinER, allow:allowSet
+      minSub:filterMinSub, maxSub:filterMaxSub, minViews:filterMinViews, maxViews:filterMaxViews, minER:filterMinER, allow:allowSet,
+      ...contentF
     });
     if(enr.quotaHit) quotaHit = true;
     const results = enr.results;
+    const dropNote = dropSummary(enr.drop, junkCids.size, orgCids.size);
 
     // 跨搜索去重：先按历史 seen 标注每条结果（是否之前搜过），再把本次结果写入 seen
     const today = new Date().toISOString().split('T')[0];
@@ -1345,11 +1492,11 @@ async function batchSearch(){
     document.getElementById('bsResultsWrap').style.display = 'block';
     if(quotaHit){
       setStatus('bsStatus',
-        `⚠️ 今日配额已用尽：已找到 ${newCount} 个全新频道（翻 ${totalPages} 页，约耗 ${quotaUsed} units）。明日可换新词继续`,
+        `⚠️ 今日配额已用尽：已找到 ${newCount} 个全新频道（翻 ${totalPages} 页，约耗 ${quotaUsed} units）。明日可换新词继续${dropNote}`,
         'error');
     } else {
       setStatus('bsStatus',
-        `✓ 搜索完成：翻 ${totalPages} 页，${newCount} 个全新频道通过筛选（约耗 ${quotaUsed} units）`,
+        `✓ 搜索完成：翻 ${totalPages} 页，${newCount} 个全新频道通过筛选（约耗 ${quotaUsed} units）${dropNote}`,
         'success');
     }
 
@@ -1365,23 +1512,56 @@ async function batchSearch(){
 // ── 地域判断：国家为硬条件（有值且不在允许列表 → 排除），空值保留并打分 ──
 const INDIC_RE = /[ऀ-ॿঀ-৿਀-੿઀-૿଀-୿஀-௿ఀ-౿ಀ-೿ഀ-ൿ]/;
 const GEO_HINT_RE = /\b(usa|u\.s\.a?|america|american|california|texas|florida|new york|nyc|los angeles|chicago|toronto|vancouver|canada|canadian|london|uk|british|england|scotland|dublin|ireland|paris|berlin|amsterdam|sweden|germany|france)\b|[$£€]/i;
+// 非目标地区信号（南亚/东南亚/非洲的国名、城市、语言、货币、本地电商）。带 g，只用于 match 计数
+const GEO_NEG_RE = /\b(?:india|indian|bharat|hindi|tamil|telugu|kannada|malayalam|marathi|punjabi|gujarati|bengali|urdu|desi|mumbai|delhi|bangalore|bengaluru|hyderabad|chennai|kolkata|pune|kerala|jaipur|pakistan|pakistani|karachi|lahore|bangladesh|dhaka|nepal|sri lanka|philippines|filipino|filipina|pinoy|pinay|manila|indonesia|jakarta|malaysia|vietnam|nigeria|nigerian|lagos|kenya|ghana|rupees?|lakhs?|crores?|amazon\.in|flipkart|myntra|meesho|nykaa|shopee|lazada|jumia|daraz)\b|₹|\+91[\s-]?\d|\bRs\.?\s?\d/gi;
+// 欧美本地零售/带货平台：视频描述里出现算弱正向信号
+const GEO_SHOP_RE = /\b(?:ltk|shopltk|liketoknow\.it|nordstrom|walmart|ulta|primark|asos|amazon\.(?:co\.uk|de|ca|fr|it|es|nl))\b/i;
+const NEG_LANGS   = new Set(['hi','ta','te','kn','ml','mr','pa','gu','bn','ur','ne','si','id','ms','vi','th','tl','fil']);
+const NEG_REGIONS = new Set(['IN','PK','BD','LK','NP','PH','ID','MY','VN','TH','NG','KE','GH']);
+const EU_LANGS    = new Set(['de','fr','nl','it','sv','no','nb','da','fi','pl','cs']);
+// 视频/频道语言标签（如 en-US、hi、en-IN）→ 1 目标地区 / -1 非目标 / 0 说明不了问题（裸 en 印度博主也常用）
+function langSignal(l, allowSet){
+  const parts = String(l||'').toLowerCase().split(/[-_]/);
+  const base = parts[0], R = (parts[1]||'').toUpperCase();
+  if(R){ if(NEG_REGIONS.has(R)) return -1; if(allowSet.has(R)) return 1; }
+  if(NEG_LANGS.has(base)) return -1;
+  if(!R && EU_LANGS.has(base)) return 1;
+  return 0;
+}
 function parseAllowCountries(){
   return new Set(document.getElementById('bsCountry').value.toUpperCase().split(/[,，\s]+/).map(s=>s.trim()).filter(Boolean));
 }
-function geoJudge(country, text, allowSet){
+// v（可选）= { texts:[每条视频的标题+标签+描述], titles:'标题拼接', langs:[语言标签] }；
+// 不传 v 时只做频道级判断，用于拉视频前的粗筛
+function geoJudge(country, text, allowSet, v){
   const c = (country||'').trim().toUpperCase();
   if(c){
     if(allowSet.size && !allowSet.has(c)) return { keep:false, label:c, score:-1 };
     return { keep:true, label:c, score: ['US','CA','GB'].includes(c) ? 10 : 6 };
   }
   const t = text||'';
-  if(INDIC_RE.test(t)) return { keep:false, label:'未知(印度文字)', score:-1 };
+  const vTexts = (v && v.texts) || [];
+  const vt = vTexts.join(' ');
+  if(INDIC_RE.test(t) || INDIC_RE.test(vt)) return { keep:false, label:'未知(印度文字)', score:-1 };
+  // 负向信号：频道简介里出现 ≥2 次，或分散在 ≥2 个单元（简介/各条视频）→ 排除；只出现 1 处仅扣分，避免误杀
+  const negInCh  = (t.match(GEO_NEG_RE)||[]).length;
+  const negUnits = (negInCh ? 1 : 0) + vTexts.filter(x=>(x.match(GEO_NEG_RE)||[]).length).length;
+  if(negInCh >= 2 || negUnits >= 2) return { keep:false, label:'未知(非目标地区)', score:-1 };
+  let posLang = 0, negLang = 0;
+  ((v && v.langs) || []).forEach(l=>{ const k = langSignal(l, allowSet); if(k>0) posLang++; else if(k<0) negLang++; });
+  if(negLang > posLang) return { keep:false, label:'未知(非目标语言)', score:-1 };
   let s = 0;
-  const letters = t.match(/\p{L}/gu) || [];
-  const latin   = t.match(/[A-Za-z]/g) || [];
-  if(letters.length >= 20 && latin.length / letters.length > 0.9) s += 2;   // 以拉丁字母为主（英语信号）
+  // 纯英文只算弱信号（+1）：印度等地博主也普遍用英文写简介，单凭这一条不再判为「疑似欧美」
+  const sample  = t + ' ' + ((v && v.titles) || '');
+  const letters = sample.match(/\p{L}/gu) || [];
+  const latin   = sample.match(/[A-Za-z]/g) || [];
+  const english = letters.length >= 20 && latin.length / letters.length > 0.9;
+  if(english) s += 1;
+  if(posLang) s += 2;
+  s -= negUnits * 2;
+  if(!GEO_HINT_RE.test(t) && (GEO_HINT_RE.test(vt) || GEO_SHOP_RE.test(vt))) s += 1;   // 以拉丁字母为主（英语信号）
   if(GEO_HINT_RE.test(t)) s += 2;                                            // 地名 / 货币符号等
-  return { keep:true, label: s>=2 ? '未知(疑似欧美)' : '未知', score:s };
+  return { keep:true, unknown:true, label: s>=2 ? '未知(疑似欧美)' : (english ? '未知(英语)' : '未知'), score:s };
 }
 
 // 从文本里取 UC 频道 ID 和 @handle（前面不能是字母数字，避免把邮箱当 handle）
@@ -1395,6 +1575,7 @@ function extractRefs(text){
 // 共用：channels.list → 粉丝/地域粗筛 → uploads 播放列表取最近视频 → 均播放/互动率
 async function enrichChannels(channelIds, f){
   let quotaHit = false;
+  const drop = { junk:0, org:0, noVideo:0, geo:0, category:0, exclude:0, relevance:0, email:0 };   // 各类剔除计数，供状态栏展示
   let channels = [];
   for(let i=0; i<channelIds.length; i+=50){
     const idBatch = channelIds.slice(i, i+50);
@@ -1410,14 +1591,19 @@ async function enrichChannels(channelIds, f){
     const subs = +ch.statistics?.subscriberCount || 0;
     if(subs < f.minSub) return false;
     if(f.maxSub !== Infinity && subs > f.maxSub) return false;
-    const g = geoJudge(ch.snippet?.country, (ch.snippet?.title||'')+' '+(ch.snippet?.description||''), f.allow);
-    if(!g.keep) return false;
+    const chText = (ch.snippet?.title||'')+' '+(ch.snippet?.description||'');
+    if(isJunkChannel(ch.snippet?.title)){ drop.junk++; return false; }
+    if(isOrgName(ch.snippet?.title, f.orgRe)){ drop.org++; return false; }
+    if(f.exRe && f.exRe.test(normTxt(chText))){ drop.exclude++; return false; }
+    // 频道级粗筛；「仅保留有欧美信号」要等视频数据（标题/语言）出来后再判，这里先不卡
+    const g = geoJudge(ch.snippet?.country, chText, f.allow);
+    if(!g.keep || (g.unknown && f.unknownMode==='none')){ drop.geo++; return false; }
     geoMap[ch.id] = g;
     return true;
   });
 
-  const results = [];
-  if(!channels.length) return { results, quotaHit };
+  let results = [];
+  if(!channels.length) return { results, quotaHit, drop };
 
   for(let i=0; i<channels.length; i+=5){
     const batch = channels.slice(i, i+5);
@@ -1425,13 +1611,16 @@ async function enrichChannels(channelIds, f){
       const cid     = ch.id;
       const snippet = ch.snippet||{};
       const stats   = ch.statistics||{};
-      const g       = geoMap[cid];
+      let g         = geoMap[cid];
       let email     = extractEmail(snippet.description||'');
       const subs    = +stats.subscriberCount||0;
       const name    = snippet.title||cid;
       const chanUrl = `https://www.youtube.com/channel/${cid}`;
 
-      let avgViews=0, avgLikes=0, avgComments=0;
+      let avgViews=0, avgLikes=0, avgComments=0, n=0;
+      let relHits=0, exHits=0, catBlocked=0;
+      const vTexts=[], vTitles=[], langs=[];
+      if(snippet.defaultLanguage) langs.push(snippet.defaultLanguage);
       try{
         // uploads 播放列表（1 单位）替代 search.list（100 单位）
         const pr = await fetch(
@@ -1439,6 +1628,8 @@ async function enrichChannels(channelIds, f){
         );
         const pd = await pr.json();
         addQuota(1);
+        // 配额满时拿不到视频，不能当成「无视频」误删，直接放弃这个频道并上报
+        if(isQuotaError(pd)){ quotaHit = true; return; }
         const ids = (pd.items||[]).map(i=>i.contentDetails?.videoId).filter(Boolean).join(',');
         if(ids){
           const vs = await fetch(
@@ -1446,40 +1637,74 @@ async function enrichChannels(channelIds, f){
           );
           const vsd = await vs.json();
           addQuota(1);
-          let n=0;
+          if(isQuotaError(vsd)){ quotaHit = true; return; }
           (vsd.items||[]).forEach(v=>{
             avgViews   +=+v.statistics.viewCount||0;
             avgLikes   +=+v.statistics.likeCount||0;
             avgComments+=+v.statistics.commentCount||0;
             n++;
-            if(!email) email = extractEmail(v.snippet?.description||'');
+            const sn = v.snippet||{};
+            if(!email) email = extractEmail(sn.description||'');
+            // 相关词/排除词只看标题+标签：描述里多是带货链接和固定话术，会把结果搅浑
+            const tt = normTxt((sn.title||'')+' '+(sn.tags||[]).join(' '));
+            vTitles.push(sn.title||'');
+            vTexts.push(tt+' '+(sn.description||''));
+            const lang = sn.defaultAudioLanguage || sn.defaultLanguage;
+            if(lang) langs.push(lang);
+            if(f.relRe && f.relRe.test(tt)) relHits++;
+            if(f.exRe  && f.exRe.test(tt))  exHits++;
+            if(BLOCKED_CATS.has(String(sn.categoryId))) catBlocked++;
           });
           if(n){ avgViews=Math.round(avgViews/n); avgLikes=Math.round(avgLikes/n); avgComments=Math.round(avgComments/n); }
         }
-        // brandingSettings: 补充邮箱来源 (+1 unit)
-        if(!email){
-          try{
-            const br = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=brandingSettings&id=${cid}&key=${YT_KEY}`);
-            const bd = await br.json();
-            addQuota(1);
-            email = extractEmail(bd.items?.[0]?.brandingSettings?.channel?.description||'');
-          } catch(e){}
-        }
       } catch(e){}
+
+      // 内容侧筛选：全部复用上面已拉取的视频数据，不额外耗配额
+      if(!n){ drop.noVideo++; return; }                       // 没有公开上传（Topic/空壳频道）
+      if(catBlocked > n/2){ drop.category++; return; }        // 过半视频属于音乐/游戏/影视/体育/新闻
+      if(exHits >= 3){ drop.exclude++; return; }
+      g = geoJudge(snippet.country, name+' '+(snippet.description||''), f.allow,
+                   { texts:vTexts, titles:vTitles.join(' '), langs });
+      if(!g.keep || (g.unknown && f.unknownMode==='likely' && g.score < 2)){ drop.geo++; return; }
+      // 视频不足 minRel 条的新号按实际条数要求，避免门槛高于视频总数
+      if(f.relRe && f.minRel>0 && relHits < Math.min(f.minRel, n)){ drop.relevance++; return; }
 
       const er = avgViews>0 ? (avgLikes+avgComments)/avgViews*100 : null;
       if(avgViews < f.minViews) return;
       if(f.maxViews!==Infinity && avgViews > f.maxViews) return;
       if(f.minER>0 && (er===null || er < f.minER)) return;
 
+      // brandingSettings: 补充邮箱来源 (+1 unit)。挪到筛选之后，只为留下来的频道花这 1 单位
+      if(!email){
+        try{
+          const br = await fetch(`https://www.googleapis.com/youtube/v3/channels?part=brandingSettings&id=${cid}&key=${YT_KEY}`);
+          const bd = await br.json();
+          addQuota(1);
+          email = extractEmail(bd.items?.[0]?.brandingSettings?.channel?.description||'');
+        } catch(e){}
+      }
+
       results.push({
         cid, name, chanUrl, country:g.label, geoScore:g.score, subs, avgViews, avgLikes, avgComments, er, email,
+        rel: f.relRe ? relHits : null, relN: n,
+        gender: genderHint(name+' '+(snippet.description||'')+' '+vTitles.join(' ')),
+        biz: bizHint(snippet.description),
         inDb: isInDb(chanUrl, cid), inSheet: inSheetPool(cid, chanUrl)
       });
     }));
   }
-  results.sort((a,b)=> (b.geoScore-a.geoScore) || (b.avgViews-a.avgViews));
-  return { results, quotaHit };
+  results.sort((a,b)=> ((b.rel||0)-(a.rel||0)) || (b.geoScore-a.geoScore) || (b.avgViews-a.avgViews));
+
+  // 邮箱去重：与建联表、本地达人库重复的剔除；同批内相同邮箱只留排名最高的一个。无邮箱的不受影响
+  const batchEmails = new Set();
+  results = results.filter(r=>{
+    const e = normEmail(r.email);
+    if(!e) return true;
+    if(sheetEmails.has(e) || emailInDb(e) || batchEmails.has(e)){ drop.email++; return false; }
+    batchEmails.add(e);
+    return true;
+  });
+  return { results, quotaHit, drop };
 }
 
 // ── 种子扩展 ──
@@ -1517,7 +1742,8 @@ async function seedExpand(){
   const filters = {
     minSub:+document.getElementById('bsMinSub').value||0, maxSub:+document.getElementById('bsMaxSub').value||Infinity,
     minViews:+document.getElementById('bsMinViews').value||0, maxViews:+document.getElementById('bsMaxViews').value||Infinity,
-    minER:+document.getElementById('bsMinER').value||0, allow:parseAllowCountries()
+    minER:+document.getElementById('bsMinER').value||0, allow:parseAllowCountries(),
+    ...readContentFilters()
   };
   const SEED_PROG = ['seedProgressBar','seedProgressText','seedProgressSection'];
   const finish = ()=>{ btn.disabled=false; document.getElementById('seedBtnText').textContent='从种子扩展'; };
@@ -1614,7 +1840,7 @@ async function seedExpand(){
       if(isQuotaError(kd)){ quotaHit = true; break; }
       (kd.items||[]).forEach(it=>{
         const cid = it.snippet?.channelId;
-        if(cid && cid !== job.seedId && !candidates.has(cid)) candidates.set(cid, job.label);
+        if(cid && cid !== job.seedId && !candidates.has(cid) && !isJunkChannel(it.snippet?.channelTitle) && !isOrgName(it.snippet?.channelTitle, filters.orgRe)) candidates.set(cid, job.label);
       });
     }
 
@@ -1644,7 +1870,7 @@ async function seedExpand(){
     renderSearchResults();
     document.getElementById('bsResultsWrap').style.display = 'block';
     setStatus('seedStatus',
-      (quotaHit ? '⚠️ 配额已用尽，' : '✓ ') + `候选 ${ids.length} 个，${results.length} 个通过筛选（约耗 ${quotaUsed} units）`,
+      (quotaHit ? '⚠️ 配额已用尽，' : '✓ ') + `候选 ${ids.length} 个，${results.length} 个通过筛选（约耗 ${quotaUsed} units）${dropSummary(enr.drop)}`,
       quotaHit ? 'error' : 'success');
   } catch(e){
     if(e.message === 'QUOTA') setStatus('seedStatus','今日配额已用尽，请明日再试','error');
@@ -1685,7 +1911,7 @@ function renderSearchResults(){
       statusTag = '<span class="new-tag">🆕 全新</span>';
     }
     return `<tr${rowCls}>
-      <td class="chk-td"><input type="checkbox" class="bs-chk" id="bsr-${i}" ${disabled} ${!locked?'checked':''} onchange="updateBsSelCount()"></td>
+      <td class="chk-td"><input type="checkbox" class="bs-chk" id="bsr-${i}" ${disabled} ${!locked && r.gender!=='M' && !r.biz ?'checked':''} onchange="updateBsSelCount()"></td>
       <td class="name-cell" style="max-width:200px">
         <div>${r.name}</div>
         <a href="${r.chanUrl}" target="_blank">↗ 查看频道</a>
@@ -1695,6 +1921,11 @@ function renderSearchResults(){
       <td class="num">${fmt(r.subs)}</td>
       <td class="num">${fmt(r.avgViews)}</td>
       <td><span class="er-pill ${erClass(er)}">${erLabel(er)}</span></td>
+      <td class="num">${r.rel==null ? '—' : r.rel+'/'+r.relN}</td>
+      <td style="font-size:.72rem;white-space:nowrap">${[
+        r.gender==='F' ? '♀ 疑似女' : r.gender==='M' ? '<span style="color:var(--amber)">♂ 疑似男</span>' : '',
+        r.biz ? '<span style="color:var(--amber)">🏢 疑似商家</span>' : ''
+      ].filter(Boolean).join('<br>') || '—'}</td>
       <td class="email-cell">${r.email||'—'}</td>
       <td>${statusTag}</td>
       <td>${!locked?`<button class="btn btn-ghost" style="padding:.3rem .65rem;font-size:.68rem" onclick="addSingleSearch(${i})">加入</button>`:''}</td>
@@ -1711,7 +1942,7 @@ function renderSearchResults(){
     <thead><tr>
       <th class="chk-th"></th>
       <th>频道名</th><th>平台</th><th>地区</th>
-      <th>粉丝量</th><th>均播放</th><th>互动率</th><th>邮箱</th><th>状态</th><th></th>
+      <th>粉丝量</th><th>均播放</th><th>互动率</th><th>相关度</th><th>线索</th><th>邮箱</th><th>状态</th><th></th>
     </tr></thead>
     <tbody>${rows}</tbody>
   </table></div>`;
