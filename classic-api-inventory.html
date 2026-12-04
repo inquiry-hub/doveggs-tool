@@ -451,7 +451,7 @@
     <h1>库存对账工具</h1>
     <p>Inventory Reconciliation · Doveggs</p>
   </div>
-  <span class="badge">v1.10.0</span>
+  <span class="badge">v1.10.1</span>
 </header>
 
 <main>
@@ -644,7 +644,7 @@
 
 </main>
 
-<footer>Doveggs Inventory Reconciliation Tool · v1.10.0 · 数据在本地处理，不上传服务器</footer>
+<footer>Doveggs Inventory Reconciliation Tool · v1.10.1 · 数据在本地处理，不上传服务器</footer>
 
 <script>
 
@@ -1291,6 +1291,16 @@ async function runReconciliation() {
     const nMissingSide = missingRows.filter(r => groupShape(r.sup._shapeNorm) === SIDE_STONE_LABEL).length;
     const nMissingReg  = nMissing - nMissingSide;                    // 常规口径缺失
 
+    // 常规口径匹配数：与"供应商总数(常规)""缺失(常规)"口径一致（边石匹配单独统计）
+    // 这样 供应商(常规) = 匹配(常规) + 缺失(常规) 三卡自洽，不再出现"匹配>供应商"的错觉
+    let nMatchReg = 0, nMatchSide = 0;
+    for(const r of matched) {
+      const inv = parseInt(r.sto[INV_COL])||0;
+      if(inv < 0) continue;                                          // 负库存计入 nNeg，不计匹配
+      if(groupShape(r.sup._shapeNorm) === SIDE_STONE_LABEL) nMatchSide++;
+      else nMatchReg++;
+    }
+
     // helper: get carat/color
     function getCarat(r) {
       if(r.sup) { const v=parseFloat(r.sup.Carat); if(!isNaN(v)) return v; }
@@ -1426,8 +1436,8 @@ async function runReconciliation() {
 
     if(doReconcile) {
       reconcileSection.style.display = 'block';
-      renderStats(nMatch, nMissingReg, nExtra, nNeg, certMismatches, priceMismatches,
-                  supReg, stoDedup.length, sup1ctDef, sto1ctDef, supSide);
+      renderStats(nMatchReg, nMissingReg, nExtra, nNeg, certMismatches, priceMismatches,
+                  supReg, stoDedup.length, sup1ctDef, sto1ctDef, supSide, nMatchSide);
       renderTable('table-all', ssAll, sideAll);
       renderTable('table-def', ssDef, sideDef);
     } else {
@@ -1462,8 +1472,9 @@ async function runReconciliation() {
 // ════════════════════════════════════════════════════════════
 // RENDER STATS
 // ════════════════════════════════════════════════════════════
-function renderStats(nMatch, nMissing, nExtra, nNeg, certM, priceM, supT, stoT, s1ct, st1ct, supSide) {
+function renderStats(nMatch, nMissing, nExtra, nNeg, certM, priceM, supT, stoT, s1ct, st1ct, supSide, nMatchSide) {
   supSide = supSide || 0;
+  nMatchSide = nMatchSide || 0;
   document.getElementById('stats-grid').innerHTML = `
     <div class="stat-card">
       <div class="s-label">供应商总数 Supplier <span style="font-size:11px;opacity:.7">(常规，不含边石)</span></div>
@@ -1474,8 +1485,9 @@ function renderStats(nMatch, nMissing, nExtra, nNeg, certM, priceM, supT, stoT, 
       <div class="s-value c-accent">${stoT.toLocaleString()}</div>
     </div>
     <div class="stat-card">
-      <div class="s-label">匹配 Matched</div>
+      <div class="s-label">匹配 Matched <span style="font-size:11px;opacity:.7">(常规，不含边石)</span></div>
       <div class="s-value c-green">${nMatch.toLocaleString()}</div>
+      ${nMatchSide ? `<div class="s-sub">另有边石匹配 ${nMatchSide.toLocaleString()}</div>` : ''}
     </div>
     <div class="stat-card">
       <div class="s-label">差值 Difference <span style="font-size:11px;opacity:.7">(常规口径)</span></div>
@@ -1643,7 +1655,8 @@ function buildExcel(allRows, rows1ctDef, ssAll, ssDef, meta) {
   // ── Sheet 7: Notes ──
   const notesData = [
     ['说明项','内容'],
-    ['版本 Version','v1.10.0 — 新增「排除净度 Exclude Clarity」勾选排除（默认排除 SI1/SI2/SI，供应商与商店两侧同步剔除）'],
+    ['版本 Version','v1.10.1 — 匹配卡片改为常规口径（边石匹配单列，供应商(常规)=匹配(常规)+缺失(常规)自洽）'],
+    ['更新历史 Changelog','v1.10.0 新增「排除净度 Exclude Clarity」勾选排除（默认 SI1/SI2/SI，供应商与商店两侧同步剔除）'],
     ['地区筛选 Location', getSelectedLocsLabel()],
     ['排除净度 Excluded Clarity',
       (clarityExclStats.list && clarityExclStats.list.length)
