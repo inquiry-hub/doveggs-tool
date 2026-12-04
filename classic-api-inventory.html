@@ -451,7 +451,7 @@
     <h1>库存对账工具</h1>
     <p>Inventory Reconciliation · Doveggs</p>
   </div>
-  <span class="badge">v1.9.3</span>
+  <span class="badge">v1.10.0</span>
 </header>
 
 <main>
@@ -548,6 +548,27 @@
       <span class="loc-select-all" onclick="selectAllLocs(true)">全选</span>
       <span class="loc-select-all" onclick="selectAllLocs(false)">清空</span>
     </div>
+
+    <div class="section-label" style="margin-top:18px;margin-bottom:8px">排除净度 Exclude Clarity</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:8px">勾选的净度将从供应商表与商店表中<strong style="color:var(--text2)">排除</strong>（默认排除 SI1 / SI2 / SI，不可退货）</div>
+    <div class="loc-check-group" id="clarity-check-group">
+      <div class="loc-check-item" data-clarity="FL" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">FL</span></div>
+      <div class="loc-check-item" data-clarity="IF" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">IF</span></div>
+      <div class="loc-check-item" data-clarity="VVS1" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VVS1</span></div>
+      <div class="loc-check-item" data-clarity="VVS2" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VVS2</span></div>
+      <div class="loc-check-item" data-clarity="VVS" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VVS</span></div>
+      <div class="loc-check-item" data-clarity="VS1" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VS1</span></div>
+      <div class="loc-check-item" data-clarity="VS2" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VS2</span></div>
+      <div class="loc-check-item" data-clarity="VS" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">VS</span></div>
+      <div class="loc-check-item checked" data-clarity="SI1" onclick="toggleLoc(this)"><span class="check-icon">✓</span><span class="check-label">SI1</span></div>
+      <div class="loc-check-item checked" data-clarity="SI2" onclick="toggleLoc(this)"><span class="check-icon">✓</span><span class="check-label">SI2</span></div>
+      <div class="loc-check-item checked" data-clarity="SI" onclick="toggleLoc(this)"><span class="check-icon">✓</span><span class="check-label">SI</span></div>
+      <div class="loc-check-item" data-clarity="I1" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">I1</span></div>
+      <div class="loc-check-item" data-clarity="I2" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">I2</span></div>
+      <div class="loc-check-item" data-clarity="I3" onclick="toggleLoc(this)"><span class="check-icon"></span><span class="check-label">I3</span></div>
+      <span class="loc-select-all" onclick="selectAllClarity(true)">全选</span>
+      <span class="loc-select-all" onclick="selectAllClarity(false)">清空</span>
+    </div>
   </div>
 
   <!-- ERROR -->
@@ -623,7 +644,7 @@
 
 </main>
 
-<footer>Doveggs Inventory Reconciliation Tool · v1.9.3 · 数据在本地处理，不上传服务器</footer>
+<footer>Doveggs Inventory Reconciliation Tool · v1.10.0 · 数据在本地处理，不上传服务器</footer>
 
 <script>
 
@@ -719,6 +740,8 @@ const COLOR_COL  = 'Metafield: custom.color [single_line_text_field]';
 const WEIGHT_COL = 'Metafield: custom.weight [single_line_text_field]';
 const CERT_COL   = 'Metafield: custom.certificate_file [single_line_text_field]';
 const PPC_COL    = 'Metafield: custom.price_per_carat [single_line_text_field]';
+const CLARITY_COL = 'Metafield: custom.clarity [single_line_text_field]';  // Matrixify 净度列（按命名规律推断）
+const SUP_CLARITY_COL = 'Clarity';                                          // 供应商表净度列
 
 // Shopify 原生导出列名（与上面 Matrixify 列名一一对应，解析时归一化到上面这些键）
 const SHO_VENDOR_COL = 'Vendor';
@@ -733,6 +756,7 @@ const SHO_WEIGHT_COL = 'Weight (product.metafields.custom.weight)';
 const SHO_REPORT_COL = 'Report (product.metafields.custom.report)';
 const SHO_CERT_COL   = 'Certificate File (product.metafields.custom.certificate_file)';
 const SHO_PPC_COL    = 'Price Per Carat (product.metafields.custom.price_per_carat)';
+const SHO_CLARITY_COL = 'Clarity (product.metafields.custom.clarity)';   // Shopify 原生导出净度列
 const SHO_VENDOR_VAL = 'DovEggs';            // Classic 裸钻的 Vendor 值
 const SHO_SOLD_TAG   = 'sold-by-doveggs';    // 已售标签（小写比对）
 
@@ -747,6 +771,7 @@ let oldSupFile  = null;
 let priceRegion = 'hk';   // 'hk' | 'all'
 let priceTab    = 'def';  // 'def' | 'fancy'
 let priceData   = null;   // computed price matrices
+let clarityExclStats = {sup:0, sto:0, list:[]};   // 净度排除统计（供 Notes 页展示）
 
 
 
@@ -815,6 +840,31 @@ function getSelectedLocs() {
     if(loc === 'HONG KONG') locs.add('HONG KONG');
   });
   return locs;
+}
+
+// 净度排除勾选组（勾选 = 排除）。复用 toggleLoc(el) 的通用切换逻辑。
+function selectAllClarity(checked) {
+  document.querySelectorAll('#clarity-check-group .loc-check-item').forEach(el => {
+    const icon = el.querySelector('.check-icon');
+    if(checked) { el.classList.add('checked'); icon.textContent = '✓'; }
+    else        { el.classList.remove('checked'); icon.textContent = ''; }
+  });
+}
+
+function getExcludedClarities() {
+  // 返回当前勾选（=需排除）的净度集合，统一大写去空格
+  const set = new Set();
+  document.querySelectorAll('#clarity-check-group .loc-check-item.checked').forEach(el => {
+    set.add(el.getAttribute('data-clarity').toUpperCase().trim());
+  });
+  return set;
+}
+
+// 单条记录按净度判断是否应排除（colKey=该数据源的净度列名）
+function isClarityExcluded(row, colKey, exclSet) {
+  if(!exclSet || exclSet.size === 0) return false;
+  const v = String(row[colKey]||'').toUpperCase().trim();
+  return v !== '' && exclSet.has(v);
 }
 
 function getSelectedLocsLabel() {
@@ -937,7 +987,7 @@ function parseShopifyNativeRows(wb) {
   // 2) fill-down：多变体产品的产品级 metafield 只在首行，向下补齐
   //    （Tags / 状态 / Vendor 等也按同一 Handle 补齐，避免后续过滤误杀变体行）
   const fillFields = [SHO_SHAPE_COL, SHO_COLOR_COL, SHO_WEIGHT_COL,
-                      SHO_REPORT_COL, SHO_CERT_COL, SHO_PPC_COL,
+                      SHO_REPORT_COL, SHO_CERT_COL, SHO_PPC_COL, SHO_CLARITY_COL,
                       SHO_TAGS_COL, SHO_STATUS_COL, SHO_PUB_COL];
   let lastHandle = '', lastVals = {};
   for(const r of rows) {
@@ -963,6 +1013,14 @@ function parseShopifyNativeRows(wb) {
     const pub    = String(r[SHO_PUB_COL]||'').toLowerCase().trim();
     return status !== 'draft' && status !== 'archived' && pub !== 'false';
   });
+
+  // 4b) 净度排除（勾选=排除）。已 fill-down 补齐，变体行同样能读到净度
+  const exclClaritySho = getExcludedClarities();
+  if(exclClaritySho.size > 0) {
+    const beforeSho = rows.length;
+    rows = rows.filter(r => !isClarityExcluded(r, SHO_CLARITY_COL, exclClaritySho));
+    clarityExclStats.sto += beforeSho - rows.length;
+  }
 
   // 5) 形状仅作展示/分组，不再作为匹配过滤条件（保留归一函数供下游分组用）
   const shapeNorm = r => normStoShape(String(r[SHO_SHAPE_COL]||'').trim());
@@ -1027,6 +1085,7 @@ function fmtPrice(v) {
 // ════════════════════════════════════════════════════════════
 async function runReconciliation() {
   clearError();
+  clarityExclStats = {sup:0, sto:0, list:[]};   // 每次运行重置净度排除统计
   // Determine run mode based on uploaded files
   const hasSupNew  = !!supFile;
   const hasSto     = !!stoFile;        // Matrixify 格式商店表
@@ -1108,6 +1167,15 @@ async function runReconciliation() {
       }
     }
 
+    // 净度排除（勾选=排除）：对供应商两端（对账 supRows + 价格 supRowsAll）一并剔除
+    const exclClarity = getExcludedClarities();
+    clarityExclStats.list = [...exclClarity];
+    if(exclClarity.size > 0) {
+      const beforeSup = supRowsRaw.length;
+      supRowsRaw = supRowsRaw.filter(r => !isClarityExcluded(r, SUP_CLARITY_COL, exclClarity));
+      clarityExclStats.sup = beforeSup - supRowsRaw.length;
+    }
+
     // supRowsAll = full dataset for price analysis "All Regions" view
     // (for 已筛选 mode this is the full 已筛选 sheet; for raw mode it's color/status filtered but ALL locations)
     const supRowsAll = supRowsRaw.map(r => ({...r, _shapeNorm: normSupShape(r.Shape||'')}));
@@ -1143,6 +1211,12 @@ async function runReconciliation() {
       let stoSheetName = stoWb.SheetNames.includes('Products') ? 'Products' : stoWb.SheetNames[0];
       let stoRows = sheetToRows(stoWb, stoSheetName);
       stoRows = stoRows.filter(r => String(r.Status||'').toLowerCase().trim() !== 'draft');
+      // 净度排除（勾选=排除）
+      if(exclClarity.size > 0) {
+        const beforeSto = stoRows.length;
+        stoRows = stoRows.filter(r => !isClarityExcluded(r, CLARITY_COL, exclClarity));
+        clarityExclStats.sto += beforeSto - stoRows.length;
+      }
       const stoShapeNorm = r => normStoShape(String(r[SHAPE_COL]||'').trim());
       const seenSku = new Set();
       for(const r of stoRows) {
@@ -1305,6 +1379,10 @@ async function runReconciliation() {
         rawOld = rawOld.filter(r => !EXCL_COLORS.includes(String(r.Color||'').trim()));
         const hasStatus = rawOld.length > 0 && rawOld[0].Status !== undefined && rawOld[0].Status !== '';
         if(hasStatus) rawOld = rawOld.filter(r => String(r.Status||'').trim() === 'Available');
+      }
+      // 净度排除：旧供应商表同样剔除，保证价格新旧对比口径一致
+      if(exclClarity.size > 0) {
+        rawOld = rawOld.filter(r => !isClarityExcluded(r, SUP_CLARITY_COL, exclClarity));
       }
       // oldSupRowsAll = all locations (for price analysis full view)
       oldSupRowsAll = rawOld.map(r => ({...r, _shapeNorm: normSupShape(r.Shape||'')}));
@@ -1565,7 +1643,12 @@ function buildExcel(allRows, rows1ctDef, ssAll, ssDef, meta) {
   // ── Sheet 7: Notes ──
   const notesData = [
     ['说明项','内容'],
+    ['版本 Version','v1.10.0 — 新增「排除净度 Exclude Clarity」勾选排除（默认排除 SI1/SI2/SI，供应商与商店两侧同步剔除）'],
     ['地区筛选 Location', getSelectedLocsLabel()],
+    ['排除净度 Excluded Clarity',
+      (clarityExclStats.list && clarityExclStats.list.length)
+        ? `${clarityExclStats.list.join(' / ')}  （供应商剔除 ${clarityExclStats.sup} 条，商店剔除 ${clarityExclStats.sto} 条）`
+        : '无 None（未勾选任何净度）'],
     ['匹配方式 Match Key','供应商 Ref.No. 与商店 SKU 均去掉所有连字符后转小写比对（形状不参与匹配）'],
     ['形状角色','形状仅用于展示与分组，不参与匹配/过滤；两端形状名归一为标准形状后仅用于汇总，未知形状归入「边石/其他」'],
     ['形状分组','常规形状逐行显示（便于发现"常规形状却无库存"的异常）；其余折叠为「边石/其他」'],
